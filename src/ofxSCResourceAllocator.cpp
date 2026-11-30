@@ -12,6 +12,7 @@
  *---------------------------------------------------------------------------*/
 
 #include "ofxSCResourceAllocator.h"
+#include <algorithm>
 
 ofxSCResourceAllocator::ofxSCResourceAllocator(int capacity)
 {
@@ -67,6 +68,36 @@ void ofxSCResourceAllocator::free (int address)
 		free_lists[res->size] = res;
 		// should we set resources[address] = null?
 	}
+}
+
+std::map <int, ofxSCResourceAllocator::Usage> ofxSCResourceAllocator::usage() const
+{
+	std::map <int, Usage> result;
+	for (const ofxSCResource *res : resources)
+	{
+		if (res != NULL) result[res->size].ranges++;
+	}
+	for (auto &entry : result)
+	{
+		if (entry.first < 0 || entry.first >= (int)free_lists.size()) continue;
+		// Never more free than carved out: a list a double free made circular ends here.
+		const ofxSCResource *res = free_lists[entry.first];
+		while (res != NULL && entry.second.free < entry.second.ranges)
+		{
+			entry.second.free++;
+			res = res->next;
+		}
+	}
+	return result;
+}
+
+int ofxSCResourceAllocator::available (int resource_size) const
+{
+	if (resource_size <= 0 || resource_size >= (int)free_lists.size()) return 0;
+	const int limit = capacity / resource_size; // No more ranges of this size than fit: ends a circular list.
+	int count = 0;
+	for (const ofxSCResource *res = free_lists[resource_size]; res != NULL && count < limit; res = res->next) count++;
+	return count + std::max(0, capacity - pos) / resource_size;
 }
 
 void ofxSCResourceAllocator::reset(int startPos)
