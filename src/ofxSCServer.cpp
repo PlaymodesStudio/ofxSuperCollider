@@ -22,6 +22,8 @@
 #include <fstream>
 #include <cmath>
 #include <utility>
+#include <unordered_map>
+#include <vector>
 
 #define MILISECONDS_FROM_1900_to_1970 2208988800000ULL
 #define SECONDS_FROM_1900_TO_1970 2208988800ULL
@@ -742,6 +744,88 @@ int ofxSCServer::findNRTNodeID(const std::string& defName) const{
     return found;
 }
 
+namespace {
+// scsynth crashes on a synth that is paused twice before it has ever run and
+// then resumed: the second /n_run 0 takes it for a synth that has run, so its
+// UGens are never constructed, and /n_run 1 then calls their empty calc
+// functions (a segfault in Graph_Calc, part-way through the render). A live
+// server rarely sees it -- a block is computed between the messages -- but in
+// a score everything a frame sends lands on one timetag. An /n_run that asks
+// for the state the node is already in changes nothing, so the score goes
+// without it.
+class NRTRunStateFilter {
+public:
+    // The bundle with its redundant /n_run pairs left out. False: nothing is left of it.
+    bool filter(const ofxOscBundle& source, ofxOscBundle& destination){
+        bool any = false;
+        for(int i = 0; i < source.getMessageCount(); i++){
+            ofxOscMessage message;
+            if(!filter(source.getMessageAt(i), message)) continue;
+            destination.addMessage(message);
+            any = true;
+        }
+        for(int i = 0; i < source.getBundleCount(); i++){
+            ofxOscBundle nested;
+            if(!filter(source.getBundleAt(i), nested)) continue;
+            destination.addBundle(nested);
+            any = true;
+        }
+        return any;
+    }
+
+private:
+    std::unordered_map<int, int> running;   // node id -> 1 running, 0 paused
+
+    static bool intArg(const ofxOscMessage& message, int index, int& value){
+        if(index >= (int)message.getNumArgs()) return false;
+        switch(message.getArgType(index)){
+            case OFXOSC_TYPE_INT32: value = message.getArgAsInt32(index); return true;
+            case OFXOSC_TYPE_INT64: value = (int)message.getArgAsInt64(index); return true;
+            case OFXOSC_TYPE_FLOAT: value = (int)message.getArgAsFloat(index); return true;
+            default: return false;
+        }
+    }
+
+    bool filter(const ofxOscMessage& source, ofxOscMessage& destination){
+        const std::string address = source.getAddress();
+        int id = 0;
+        if(address == "/s_new"){
+            if(intArg(source, 1, id)) running[id] = 1;
+        }else if(address == "/g_new" || address == "/p_new"){
+            for(int i = 0; intArg(source, i, id); i += 3) running[id] = 1;   // id, add action, target
+        }else if(address == "/n_free"){
+            for(int i = 0; intArg(source, i, id); i++) running.erase(id);
+        }else if(address == "/n_run"){
+            const int count = (int)source.getNumArgs();
+            std::vector<std::pair<int, int>> kept;
+            bool understood = count > 0 && count % 2 == 0;
+            for(int i = 0; understood && i < count; i += 2){
+                int flag = 0;
+                if(!intArg(source, i, id) || !intArg(source, i + 1, flag)){ understood = false; break; }
+                flag = flag != 0 ? 1 : 0;
+                const auto known = running.find(id);
+                if(known != running.end() && known->second == flag) continue;
+                kept.push_back({id, flag});
+            }
+            if(understood){
+                if(kept.empty()) return false;
+                for(const auto& pair : kept) running[pair.first] = pair.second;
+                if((int)kept.size() * 2 != count){
+                    destination.setAddress(address);
+                    for(const auto& pair : kept){
+                        destination.addIntArg(pair.first);
+                        destination.addIntArg(pair.second);
+                    }
+                    return true;
+                }
+            }
+        }
+        destination = source;
+        return true;
+    }
+};
+}
+
 bool ofxSCServer::writeNRTScore(const std::string& path, double endTime,
                                const std::vector<ofxOscMessage>& appendAtZero) const{
     // Sort pointers, never NRTEvent values. ofxOscBundle::copy() appends to
@@ -798,11 +882,14 @@ bool ofxSCServer::writeNRTScore(const std::string& path, double endTime,
         writePacket(osc.serializeScoreBundle(extras, scoreTimeTag(0.0)));
     };
 
+    NRTRunStateFilter runStates;
     for(const auto* event : events){
         // The extras belong after everything already at time zero, so they win
         // over the values the capture recorded there.
         if(event->time > 0.0) writeExtras();
-        writePacket(osc.serializeScoreBundle(event->bundle, scoreTimeTag(event->time)));
+        ofxOscBundle filtered;
+        if(!runStates.filter(event->bundle, filtered)) continue;
+        writePacket(osc.serializeScoreBundle(filtered, scoreTimeTag(event->time)));
     }
     writeExtras();
 
