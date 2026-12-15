@@ -827,7 +827,8 @@ private:
 }
 
 bool ofxSCServer::writeNRTScore(const std::string& path, double endTime,
-                               const std::vector<ofxOscMessage>& appendAtZero) const{
+                               const std::vector<ofxOscMessage>& appendAtZero,
+                               double blockSeconds) const{
     // Sort pointers, never NRTEvent values. ofxOscBundle::copy() appends to
     // the destination instead of replacing it, and because the class declares
     // a copy constructor it gets no move assignment -- so every "move" a sort
@@ -902,10 +903,28 @@ bool ofxSCServer::writeNRTScore(const std::string& path, double endTime,
     endMessage.addIntArg(0);
     endMessage.addFloatArg(0.0f);
     endBundle.addMessage(endMessage);
+    writePacket(osc.serializeScoreBundle(endBundle, scoreTimeTag(finish)));
+
+    // Free every node before quitting: scsynth 3.14 unloads its plugins
+    // before it deletes the nodes still alive, so a synth left at the end
+    // runs its UGens' destructors in unloaded code and the process ends with
+    // a segmentation fault -- after writing the file, but with an exit status
+    // the caller reads as a failed render.
+    // scsynth performs a bundle before it computes the block the bundle falls
+    // in, so freeing at `finish` would silence that block (up to a block of
+    // wanted audio). The free and the quit go at the start of the next block:
+    // the file is one silent block longer than `finish` asks for.
+    if(blockSeconds <= 0.0) blockSeconds = 4096.0 / 44100.0;   // unknown: longer than any block
+    const double freeTime = (std::floor(finish / blockSeconds + 1e-9) + 1.0) * blockSeconds;
+    ofxOscBundle quitBundle;
+    ofxOscMessage freeMessage;
+    freeMessage.setAddress("/g_freeAll");
+    freeMessage.addIntArg(0);
+    quitBundle.addMessage(freeMessage);
     ofxOscMessage quitMessage;
     quitMessage.setAddress("/quit");
-    endBundle.addMessage(quitMessage);
-    writePacket(osc.serializeScoreBundle(endBundle, scoreTimeTag(finish)));
+    quitBundle.addMessage(quitMessage);
+    writePacket(osc.serializeScoreBundle(quitBundle, scoreTimeTag(freeTime)));
     return file.good();
 }
 

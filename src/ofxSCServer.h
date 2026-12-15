@@ -160,8 +160,12 @@ public:
     // everything else already there. Used to render a variant of the same
     // capture -- pointing the file-writing synth at a different bus yields a
     // stem without re-capturing anything.
+    // blockSeconds: one scsynth block of the render (block size / sample
+    // rate). The score frees every node and quits at the first block boundary
+    // after endTime (see the .cpp); 0 = unknown, a safe 93 ms is used.
     bool writeNRTScore(const std::string& path, double endTime = -1.0,
-                       const std::vector<ofxOscMessage>& appendAtZero = {}) const;
+                       const std::vector<ofxOscMessage>& appendAtZero = {},
+                       double blockSeconds = 0.0) const;
 
     // Every sendMsg()/sendBundle() made on this thread while a scope is alive
     // carries this timetag. It lets existing "set this parameter on the
