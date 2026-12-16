@@ -533,6 +533,7 @@ void ofxSCServer::beginNRTCapture(bool captureOnly){
     nrtEventsSuppressed = false;
     nrtTimeProviderEnabled = false;
     nrtTime = 0.0;
+    nrtTimeFloor = 0.0;
     nrtEndTime = -1.0;
     nrtEvents.clear();
     nrtCreatedNodeIDs.clear();
@@ -544,6 +545,7 @@ void ofxSCServer::endNRTCapture(double endTime){
     nrtEndTime = endTime;
     nrtCapturing = false;
     nrtTimeProviderEnabled = false;
+    nrtTimeFloor = 0.0;
     nrtCaptureOnly = true;
     nrtCaptureSuspended = false;
     nrtSyncOutstanding = 0;
@@ -571,7 +573,7 @@ void ofxSCServer::setNRTTimeProviderEnabled(bool enabled){
 
 double ofxSCServer::getNRTEventTime() const{
     if(nrtTimeProviderEnabled && nrtTimeProvider){
-        return std::max(0.0, nrtTimeProvider() + scopedNRTOffsetValue);
+        return std::max(nrtTimeFloor, nrtTimeProvider() + scopedNRTOffsetValue);
     }
     return std::max(0.0, nrtTime);
 }

@@ -101,6 +101,10 @@ public:
     void setNRTTime(double seconds);
     void setNRTTimeProvider(std::function<double()> provider);
     void setNRTTimeProviderEnabled(bool enabled);
+    // While the provider stamps events, none lands before this score time
+    // (back-dated anchors included): the graph written at zero must have run
+    // a block before a control change can reach it. Reset by begin/endNRTCapture.
+    void setNRTTimeFloor(double seconds){ nrtTimeFloor = seconds > 0.0 ? seconds : 0.0; }
     bool isNRTCapturing() const { return nrtCapturing; }
     // Choose whether captured OSC is also sent to the realtime server. This
     // can be changed without restarting/clearing the capture so setup commands
@@ -320,6 +324,8 @@ protected:
     bool nrtEventsSuppressed = false;
     bool nrtTimeProviderEnabled = false;
     double nrtTime = 0.0;
+    // Earliest score time for an event stamped by the time provider (see setNRTTimeFloor).
+    double nrtTimeFloor = 0.0;
     double nrtEndTime = -1.0;
     std::function<double()> nrtTimeProvider;
     std::vector<NRTEvent> nrtEvents;
