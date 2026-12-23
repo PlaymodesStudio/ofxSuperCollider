@@ -20,7 +20,20 @@ class ofxSCBuffer
 {
 	
 public:
-	ofxSCBuffer(int frames = 0, int channels = 0, ofxSCServer *server = ofxSCServer::local());
+	// wantedIndex >= 0 takes that exact buffer number (see commonFreeIndex);
+	// the buffer owns nothing (index -1) when the number is in use.
+	ofxSCBuffer(int frames = 0, int channels = 0, ofxSCServer *server = ofxSCServer::local(), int wantedIndex = -1);
+
+	// Each server hands out its own buffer numbers, and they drift apart as
+	// soon as something allocates on one server only. A number that travels
+	// on a cable has to be right on whichever server the synth plays, so a
+	// buffer kept on several servers takes one number that is free on all.
+	// The lowest such number, or -1.
+	static int commonFreeIndex(const std::vector<ofxSCServer*> &servers);
+
+	// One buffer per server, in the same order, all with the same number.
+	// Empty when the list is, or when no number is free on every server.
+	static std::vector<ofxSCBuffer*> onEveryServer(int frames, int channels, const std::vector<ofxSCServer*> &servers);
 	
 	void read(std::string path);
     void readChannel(std::string path, std::vector<int> channelsToRead);

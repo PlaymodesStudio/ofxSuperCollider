@@ -56,6 +56,19 @@ public:
 	// that size's free list, plus what fits in the part never carved out.
 	int available (int resource_size) const;
 
+	// Whether alloc(1) could hand this address out now: it was freed as a
+	// range of one, or it lies in the part never carved out.
+	bool isFree (int address) const;
+
+	// Take this exact address as a range of one. False when it is in use.
+	// Addresses skipped on the way go to the free list: none is lost.
+	bool allocAt (int address);
+
+	// The lowest address that is free in every one of these pools, or -1.
+	// With it one number can name the same thing in several pools: a sample
+	// loaded on every server under one buffer number.
+	static int commonFree (const std::vector <const ofxSCResourceAllocator *> &pools);
+
 	int capacity;
 	int pos;
 	std::vector <ofxSCResource *> resources;

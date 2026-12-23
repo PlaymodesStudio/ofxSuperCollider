@@ -14,24 +14,53 @@
 #include "ofxSCBuffer.h"
 
 
-ofxSCBuffer::ofxSCBuffer(int frames, int channels, ofxSCServer *server)
+ofxSCBuffer::ofxSCBuffer(int frames, int channels, ofxSCServer *server, int wantedIndex)
 {
 	this->server     = server;
 	this->frames     = frames;
 	this->channels   = channels;
 	this->generation = server != nullptr ? server->getAllocationGeneration() : 0;
 	
-	index = server->allocatorBuffer->alloc(1);
+	if(wantedIndex < 0)
+		index = server->allocatorBuffer->alloc(1);
+	else
+		index = server->allocatorBuffer->allocAt(wantedIndex) ? wantedIndex : -1;
 	
 	// alloc returns -1 when the buffer pool is exhausted: own nothing then
 	if(index >= 0 && index < (int)server->buffers.size())
 		server->buffers[index] = this;
 	else
 	{
-		ofLogError("ofxSCBuffer") << "no free buffer (" << server->buffers.size() << " in the pool)";
+		if(wantedIndex < 0) ofLogError("ofxSCBuffer") << "no free buffer (" << server->buffers.size() << " in the pool)";
+		else ofLogError("ofxSCBuffer") << "buffer " << wantedIndex << " is in use";
 		index = -1;
 	}
 	ready = false;
+}
+
+int ofxSCBuffer::commonFreeIndex(const std::vector<ofxSCServer*> &servers)
+{
+	std::vector<const ofxSCResourceAllocator*> pools;
+	for(ofxSCServer *server : servers)
+	{
+		if(server == nullptr || server->allocatorBuffer == nullptr) return -1;
+		pools.push_back(server->allocatorBuffer);
+	}
+	return ofxSCResourceAllocator::commonFree(pools);
+}
+
+std::vector<ofxSCBuffer*> ofxSCBuffer::onEveryServer(int frames, int channels, const std::vector<ofxSCServer*> &servers)
+{
+	std::vector<ofxSCBuffer*> result;
+	if(servers.empty()) return result;
+	const int number = commonFreeIndex(servers);
+	if(number < 0)
+	{
+		ofLogError("ofxSCBuffer") << "no buffer number is free on all " << servers.size() << " servers";
+		return result;
+	}
+	for(ofxSCServer *server : servers) result.push_back(new ofxSCBuffer(frames, channels, server, number));
+	return result;
 }
 
 void ofxSCBuffer::read(std::string path)

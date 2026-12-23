@@ -100,6 +100,81 @@ int ofxSCResourceAllocator::available (int resource_size) const
 	return count + std::max(0, capacity - pos) / resource_size;
 }
 
+bool ofxSCResourceAllocator::isFree (int address) const
+{
+	if (address < 0 || address >= capacity) return false;
+	if (address >= pos) return true;
+	const ofxSCResource *wanted = resources[address];
+	if (wanted == NULL || wanted->size != 1) return false;
+	int steps = 0; // No more ranges than fit: ends a list a double free made circular.
+	for (const ofxSCResource *res = free_lists[1]; res != NULL && steps < capacity; res = res->next, steps++)
+	{
+		if (res == wanted) return true;
+	}
+	return false;
+}
+
+bool ofxSCResourceAllocator::allocAt (int address)
+{
+	if (address < 0 || address >= capacity) return false;
+
+	if (address >= pos)
+	{
+		// Highest first, so that alloc(1) hands the lowest out first.
+		for (int skipped = address - 1; skipped >= pos; skipped--)
+		{
+			ofxSCResource *res = new ofxSCResource(skipped, 1);
+			resources[skipped] = res;
+			res->next = free_lists[1];
+			free_lists[1] = res;
+		}
+		resources[address] = new ofxSCResource(address, 1);
+		pos = address + 1;
+		return true;
+	}
+
+	ofxSCResource *wanted = resources[address];
+	if (wanted == NULL || wanted->size != 1) return false;
+	ofxSCResource **link = &free_lists[1];
+	for (int steps = 0; *link != NULL && steps < capacity; link = &(*link)->next, steps++)
+	{
+		if (*link != wanted) continue;
+		*link = wanted->next;
+		wanted->next = NULL;
+		return true;
+	}
+	return false;
+}
+
+int ofxSCResourceAllocator::commonFree (const std::vector <const ofxSCResourceAllocator *> &pools)
+{
+	if (pools.empty()) return -1;
+	int limit = -1;
+	for (const ofxSCResourceAllocator *pool : pools)
+	{
+		if (pool == NULL) return -1;
+		limit = limit < 0 ? pool->capacity : std::min(limit, pool->capacity);
+	}
+	if (limit <= 0) return -1;
+
+	// How many pools have each address free; one pass over each free list.
+	std::vector <int> freeIn(limit, 0);
+	for (const ofxSCResourceAllocator *pool : pools)
+	{
+		for (int address = std::max(0, pool->pos); address < limit; address++) freeIn[address]++;
+		int steps = 0;
+		for (const ofxSCResource *res = pool->free_lists[1]; res != NULL && steps < pool->capacity; res = res->next, steps++)
+		{
+			if (res->address >= 0 && res->address < std::min(limit, pool->pos)) freeIn[res->address]++;
+		}
+	}
+	for (int address = 0; address < limit; address++)
+	{
+		if (freeIn[address] == (int)pools.size()) return address;
+	}
+	return -1;
+}
+
 void ofxSCResourceAllocator::reset(int startPos)
 {
 	for (auto &res : resources)
