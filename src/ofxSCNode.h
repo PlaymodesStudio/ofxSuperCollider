@@ -53,7 +53,11 @@ public:
     void feedbackListener(ofxOscMessage &msg);
     virtual void resendStoredArgs(){};
 
-    bool isCreated() const { return created; }
+    // Created on the server (its /n_go seen) -- or, while an offline capture
+    // runs, as soon as its /s_new is sent: the score already holds it, and a
+    // control held back for a live /n_go that only comes seconds later in
+    // wall time would land in the score late (fast capture), its notes lost.
+    bool isCreated() const { return created || (creationRequested && capturingNRT()); }
     // Gives the node its id before anything is sent for it, so code that runs
     // before create() (routing neighbours relative to it) can refer to it.
     void ensureNodeID();
@@ -73,6 +77,7 @@ public:
 protected:
     
     void setServer(ofxSCServer *_server);
+    bool capturingNRT() const;
     ofxSCServer* getServer();
 
 	bool created;

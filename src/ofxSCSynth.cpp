@@ -201,7 +201,7 @@ void ofxSCSynth::grain(int position, int groupID)
 
 void ofxSCSynth::set(const std::string& arg, double value)
 {
-	if (created)
+	if (isCreated())
 	{
 		ofxOscMessage m;
 		m.setAddress("/n_set");
@@ -220,7 +220,7 @@ void ofxSCSynth::set(const std::string& arg, double value)
 void ofxSCSynth::set(const std::string& arg, int value)
 {
 	
-	if (created)
+	if (isCreated())
 	{
 		ofxOscMessage m;
 		m.setAddress("/n_set");
@@ -239,7 +239,7 @@ void ofxSCSynth::set(const std::string& arg, int value)
 void ofxSCSynth::set(const std::string& arg, const std::vector<float>& values)
 {
    
-    if (created)
+    if (isCreated())
     {
         ofxOscMessage m;
         m.setAddress("/n_setn");
@@ -258,7 +258,7 @@ void ofxSCSynth::set(const std::string& arg, const std::vector<float>& values)
 
 void ofxSCSynth::set(const std::string& arg, const std::vector<int>& values)
 {
-    if (created)
+    if (isCreated())
     {
         ofxOscMessage m;
         m.setAddress("/n_setn");
@@ -276,7 +276,7 @@ void ofxSCSynth::set(const std::string& arg, const std::vector<int>& values)
 }
 
 void ofxSCSynth::setMultiple(std::string arg, float value, int quantity){
-    if (created)
+    if (isCreated())
     {
         ofxOscMessage m;
         m.setAddress("/n_fill");
@@ -295,7 +295,7 @@ void ofxSCSynth::setMultiple(std::string arg, float value, int quantity){
 }
 
 void ofxSCSynth::setMultiple(std::string arg, int value, int quantity){
-    if (created)
+    if (isCreated())
     {
         ofxOscMessage m;
         m.setAddress("/n_fill");
@@ -314,7 +314,7 @@ void ofxSCSynth::setMultiple(std::string arg, int value, int quantity){
 }
 
 void ofxSCSynth::mapa(std::string arg, int value){
-    if (created)
+    if (isCreated())
     {
         ofxOscMessage m;
         m.setAddress("/n_mapa");
@@ -331,7 +331,7 @@ void ofxSCSynth::mapa(std::string arg, int value){
 }
 
 void ofxSCSynth::mapan(std::string arg, int value, int quantity){
-    if (created)
+    if (isCreated())
     {
         ofxOscMessage m;
         m.setAddress("/n_mapan");

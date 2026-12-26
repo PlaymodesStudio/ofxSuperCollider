@@ -45,7 +45,7 @@ void ofxSCNode::run(bool b){
     m.addIntArg(nodeID);
     m.addIntArg(b ? 1 : 0);
     
-    if(created || server->getBLatency()){
+    if(isCreated() || server->getBLatency()){
         server->sendMsg(m);
     }else{
         storedMessages.push_back(m);
@@ -83,7 +83,7 @@ void ofxSCNode::order(int position, int groupID)
     m.addIntArg(groupID);
     m.addIntArg(nodeID);
     
-    if(created || server->getBLatency()){
+    if(isCreated() || server->getBLatency()){
         server->sendMsg(m);
     }else{
         storedMessages.push_back(m);
@@ -99,7 +99,7 @@ void ofxSCNode::order(int position, std::vector<int> groupIDs)
     for(int groupID : groupIDs) m.addIntArg(groupID);
     m.addIntArg(nodeID);
     
-    if(created || server->getBLatency()){
+    if(isCreated() || server->getBLatency()){
         server->sendMsg(m);
     }else{
         storedMessages.push_back(m);
@@ -116,7 +116,7 @@ void ofxSCNode::moveBefore(int _nodeID){
     m.addIntArg(nodeID);
     m.addIntArg(_nodeID);
     
-    if(created || server->getBLatency()){
+    if(isCreated() || server->getBLatency()){
         server->sendMsg(m);
     }else{
         storedMessages.push_back(m);
@@ -130,7 +130,7 @@ void ofxSCNode::moveAfter(int _nodeID){
     m.addIntArg(nodeID);
     m.addIntArg(_nodeID);
     
-    if(created || server->getBLatency()){
+    if(isCreated() || server->getBLatency()){
         server->sendMsg(m);
     }else{
         storedMessages.push_back(m);
@@ -205,4 +205,8 @@ void ofxSCNode::setServer(ofxSCServer *_server){
 
 ofxSCServer* ofxSCNode::getServer(){
     return server;
+}
+
+bool ofxSCNode::capturingNRT() const {
+    return server != nullptr && server->isNRTCapturing();
 }
