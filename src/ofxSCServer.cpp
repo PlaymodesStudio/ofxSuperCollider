@@ -831,6 +831,14 @@ private:
 };
 }
 
+void ofxSCServer::forEachNRTMessage(const std::function<void(double, const ofxOscMessage&)>& visit) const{
+    std::function<void(double, const ofxOscBundle&)> walk = [&](double time, const ofxOscBundle& bundle){
+        for(int i = 0; i < bundle.getMessageCount(); i++) visit(time, bundle.getMessageAt(i));
+        for(int i = 0; i < bundle.getBundleCount(); i++) walk(time, bundle.getBundleAt(i));
+    };
+    for(const auto& event : nrtEvents) walk(event.time, event.bundle);
+}
+
 bool ofxSCServer::writeNRTScore(const std::string& path, double endTime,
                                const std::vector<ofxOscMessage>& appendAtZero,
                                double blockSeconds) const{

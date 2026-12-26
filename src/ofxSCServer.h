@@ -167,6 +167,9 @@ public:
     // blockSeconds: one scsynth block of the render (block size / sample
     // rate). The score frees every node and quits at the first block boundary
     // after endTime (see the .cpp); 0 = unknown, a safe 93 ms is used.
+    // Every message captured for the score so far, with its time (nested
+    // bundles included), in capture order. Read-only.
+    void forEachNRTMessage(const std::function<void(double, const ofxOscMessage&)>& visit) const;
     bool writeNRTScore(const std::string& path, double endTime = -1.0,
                        const std::vector<ofxOscMessage>& appendAtZero = {},
                        double blockSeconds = 0.0) const;
