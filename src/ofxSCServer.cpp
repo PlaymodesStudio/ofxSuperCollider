@@ -752,9 +752,12 @@ namespace {
 // UGens are never constructed, and /n_run 1 then calls their empty calc
 // functions (a segfault in Graph_Calc, part-way through the render). A live
 // server rarely sees it -- a block is computed between the messages -- but in
-// a score everything a frame sends lands on one timetag. An /n_run that asks
-// for the state the node is already in changes nothing, so the score goes
-// without it.
+// a score everything a frame sends lands on one timetag. A pause that repeats
+// one already in the score changes nothing, so the score goes without it.
+// A resume is always kept: a synth can pause itself (PauseSelf, Pause), which
+// no message here shows, so "already running" is only a guess -- dropping the
+// /n_run 1 that wakes it (SampleBox pads, sleeping Box voices) left it asleep
+// for the rest of the render. A repeated /n_run 1 is a no-op in scsynth.
 class NRTRunStateFilter {
 public:
     // The bundle with its redundant /n_run pairs left out. False: nothing is left of it.
@@ -806,7 +809,7 @@ private:
                 if(!intArg(source, i, id) || !intArg(source, i + 1, flag)){ understood = false; break; }
                 flag = flag != 0 ? 1 : 0;
                 const auto known = running.find(id);
-                if(known != running.end() && known->second == flag) continue;
+                if(flag == 0 && known != running.end() && known->second == 0) continue;
                 kept.push_back({id, flag});
             }
             if(understood){
