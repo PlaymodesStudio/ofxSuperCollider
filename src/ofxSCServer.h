@@ -25,6 +25,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <deque>
+#include <thread>
 
 #include "ofxOsc.h"
 #include "ofxOscSenderReceiver.h"
@@ -209,6 +210,16 @@ public:
     void setWaitToSend(bool b);
     bool getWaitToSend();
     void sendStoredBundle();
+
+    // Coalescing: the timed messages this thread sends (latency on) between
+    // beginCoalescing() and endCoalescing() go out packed in flat timed
+    // bundles of a few KB, in order, instead of one bundle each. scsynth keeps
+    // about 2048 timetagged bundles pending and silently drops the rest, so a
+    // burst of thousands (a graph rebuild of a big patch) lost messages: node
+    // moves, bus wiring. Anything sent another way from this thread first
+    // flushes what is packed. Other threads send as before. Nests.
+    void beginCoalescing();
+    void endCoalescing();
     
     void setLatency(float _latency){latency = _latency;};
     // Timetagged sends (a ScopedTimetag, sendMsgAt, sendBundleAt) whose
@@ -288,6 +299,14 @@ protected:
     bool waitToSend;
     
     ofxOscBundle toSendBundle;
+
+    int coalescingDepth = 0;
+    std::thread::id coalescingThread;
+    ofxOscBundle coalesced;
+    size_t coalescedBytes = 0;
+    uint64_t lastCoalescedTimetag = 0;
+    bool coalescesHere() const;
+    void flushCoalesced();
 	
 	static ofxSCServer *plocal;
 	std::string hostname;

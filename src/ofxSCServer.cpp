@@ -469,18 +469,61 @@ void ofxSCServer::sendMsg(ofxOscMessage& m)
     const uint64_t scoped = getScopedTimetag();
     if(scoped != 0 && !waitToSend){
         // Inside a ScopedTimetag: this message belongs to a precise instant.
+        if(coalescesHere()) flushCoalesced();
         osc.sendMessage(m, true, settleTimetag(applyLatencyToTimetag(scoped)));
         return;
     }
     if(waitToSend){
         toSendBundle.addMessage(m);
+    }else if(b_latency && coalescesHere()){
+        coalesced.addMessage(m);
+        // Its size on the wire, roughly: address, type tags, arguments.
+        size_t bytes = 16 + m.getAddress().size() + m.getNumArgs();
+        for(size_t i = 0; i < m.getNumArgs(); i++){
+            switch(m.getArgType(i)){
+                case OFXOSC_TYPE_STRING: case OFXOSC_TYPE_SYMBOL: bytes += m.getArgAsString(i).size() + 4; break;
+                case OFXOSC_TYPE_BLOB: bytes += m.getArgAsBlob(i).size() + 4; break;
+                default: bytes += 8; break;
+            }
+        }
+        coalescedBytes += bytes;
+        // Well under a UDP datagram (macOS sends at most 9216 bytes by default)
+        if(coalescedBytes >= 6000) flushCoalesced();
     }else{
+        if(coalescesHere()) flushCoalesced();
         osc.sendMessage(m, true, b_latency ? getNowTimetag(latency) : 1);
     }
 }
 
+bool ofxSCServer::coalescesHere() const {
+    return coalescingDepth > 0 && std::this_thread::get_id() == coalescingThread;
+}
+
+void ofxSCServer::beginCoalescing(){
+    if(coalescingDepth > 0 && std::this_thread::get_id() != coalescingThread) return;   // (another thread's: not ours)
+    if(coalescingDepth++ == 0) coalescingThread = std::this_thread::get_id();
+}
+
+void ofxSCServer::endCoalescing(){
+    if(!coalescesHere()) return;
+    flushCoalesced();
+    --coalescingDepth;
+}
+
+void ofxSCServer::flushCoalesced(){
+    if(coalesced.getMessageCount() == 0) return;
+    // Each pack after the one before: scsynth then runs them in this order.
+    uint64_t when = getNowTimetag(latency);
+    if(when <= lastCoalescedTimetag) when = lastCoalescedTimetag + 1;
+    lastCoalescedTimetag = when;
+    osc.sendTimedBundle(coalesced, when);
+    coalesced.clear();
+    coalescedBytes = 0;
+}
+
 void ofxSCServer::sendBundle(ofxOscBundle& b)
 {
+    if(coalescesHere()) flushCoalesced();   // (what this thread packed goes first)
     if(toSendBundle.getMessageCount() > (1000-b.getMessageCount())) sendStoredBundle();
     if(nrtCapturing && !waitToSend) captureNRTBundle(b);
     if(nrtCapturing && nrtCaptureOnly) return;
@@ -517,6 +560,7 @@ bool ofxSCServer::getWaitToSend(){
 }
 
 void ofxSCServer::sendStoredBundle(){
+    if(coalescesHere()) flushCoalesced();
     if(nrtCapturing && toSendBundle.getMessageCount() > 0) captureNRTBundle(toSendBundle);
     if(nrtCapturing && nrtCaptureOnly){
         toSendBundle.clear();
@@ -1081,6 +1125,7 @@ void ofxSCServer::sendMsgAt(ofxOscMessage& m, uint64_t timetag){
         toSendBundle.addMessage(m);
         return;
     }
+    if(coalescesHere()) flushCoalesced();
     osc.sendMessage(m, true, settleTimetag(applyLatencyToTimetag(timetag)));
 }
 
@@ -1098,6 +1143,7 @@ void ofxSCServer::sendBundleAt(ofxOscBundle& b, uint64_t timetag){
         return;
     }
     const uint64_t when = settleTimetag(applyLatencyToTimetag(timetag));
+    if(coalescesHere()) flushCoalesced();
     if(when <= 1) osc.sendBundle(b, 1);
     else osc.sendTimedBundle(b, when);
 }
