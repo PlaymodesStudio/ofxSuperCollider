@@ -17,7 +17,6 @@
 
 //--------------------------------------------------------------
 ofxOscSenderReceiver::~ofxOscSenderReceiver() {
-    clear();
     stop();
 }
 
@@ -54,6 +53,7 @@ bool ofxOscSenderReceiver::setup(const std::string &host, int outPort, int inPor
 
 //--------------------------------------------------------------
 bool ofxOscSenderReceiver::setup(const ofxOscSenderReceiverSettings &settings){
+    stop(); // (a second setup replaces the socket and its thread)
     // manually set larger buffer size instead of oscpack per-message size
     if(osc::UdpSocket::GetUdpBufferSize() == 0){
        osc::UdpSocket::SetUdpBufferSize(65535);
@@ -68,28 +68,40 @@ bool ofxOscSenderReceiver::setup(const ofxOscSenderReceiverSettings &settings){
     }
     
     
+    auto failed = [](const std::string& what, const std::exception& e){
+        std::string why = e.what();
+        // strip endline as ofLogError already adds one
+        if(!why.empty() && why.back() == '\n') why.pop_back();
+        ofLogError("ofxOscSenderReceiver") << what << ": " << why;
+    };
+
     // create socket
-    osc::UdpListeningReceiveSocket *socket = nullptr;
     try{
         osc::IpEndpointName name(osc::IpEndpointName::ANY_ADDRESS, settings.inPort);
-        socket = new osc::UdpListeningReceiveSocket(name, this, settings.reuse);
         // stop() wakes and joins the thread before the socket goes
-        auto deleter = [](osc::UdpListeningReceiveSocket*socket){ delete socket; };
-        auto newPtr = std::unique_ptr<osc::UdpListeningReceiveSocket, decltype(deleter)>(socket, deleter);
-        listenSocket = std::move(newPtr);
+        listenSocket = {new osc::UdpListeningReceiveSocket(name, this, settings.reuse),
+                        [](osc::UdpListeningReceiveSocket* socket){ delete socket; }};
     }
     catch(std::exception &e){
-        std::string what = e.what();
-        // strip endline as ofLogError already adds one
-        if(!what.empty() && what.back() == '\n') {
-            what = what.substr(0, what.size()-1);
+        failed("couldn't create receiver on port " + std::to_string(settings.inPort), e);
+        return false;
+    }
+
+    // The same socket sends. Connected before its thread starts: a failure
+    // here deletes it, which must not happen under a running thread.
+    try{
+        osc::IpEndpointName name = osc::IpEndpointName(settings.host.c_str(), settings.outPort);
+        if (!name.address){
+            ofLogError("ofxOscSenderReceiver") << "bad host? " << settings.host;
+            stop();
+            return false;
         }
-        ofLogError("ofxOscSenderReceiver") << "couldn't create receiver on port "
-                                     << settings.inPort << ": " << what;
-        if(socket != nullptr){
-            delete socket;
-            socket = nullptr;
-        }
+        listenSocket->Connect(name);
+        sendSocket = listenSocket.get();
+    }
+    catch(std::exception &e){
+        failed("couldn't create sender to " + settings.host + " on port " + std::to_string(settings.outPort), e);
+        stop();
         return false;
     }
 
@@ -98,6 +110,7 @@ bool ofxOscSenderReceiver::setup(const ofxOscSenderReceiverSettings &settings){
     // mid-destruction) after Run() returned, and the thread was detached, so
     // stop() deleted the socket under a blocked select() and the thread then
     // touched freed memory (the ASan report on a destroyed server).
+    osc::UdpListeningReceiveSocket* socket = listenSocket.get();
     listening = true;
     listenThread = std::thread([this, socket]{
         while(listening){
@@ -110,41 +123,12 @@ bool ofxOscSenderReceiver::setup(const ofxOscSenderReceiverSettings &settings){
         }
     });
     
-    // reuse socket
-    osc::UdpTransmitSocket *send_socket = (osc::UdpTransmitSocket *) socket;
-    try{
-        osc::IpEndpointName name = osc::IpEndpointName(settings.host.c_str(), settings.outPort);
-        if (!name.address){
-                ofLogError("ofxOscSender") << "bad host? " << settings.host;
-                return false;
-        }
-//        socket = new osc::UdpTransmitSocket(name, settings.broadcast);
-        send_socket->Connect(name);
-        sendSocket.reset(send_socket);
-    }
-    catch(std::exception &e){
-        std::string what = e.what();
-        // strip endline as ofLogError already adds one
-        if(!what.empty() && what.back() == '\n') {
-            what = what.substr(0, what.size()-1);
-        }
-        ofLogError("ofxOscSender") << "couldn't create sender to "
-                                   << settings.host << " on port "
-                                   << settings.outPort << ": " << what;
-        if(socket != nullptr){
-            delete send_socket;
-            send_socket = nullptr;
-        }
-        sendSocket.reset();
-        return false;
-    }
-    
     return true;
 }
 
 //--------------------------------------------------------------
 void ofxOscSenderReceiver::clear(){
-    sendSocket.reset();
+    sendSocket = nullptr;
 }
 
 //--------------------------------------------------------------
@@ -447,6 +431,7 @@ void ofxOscSenderReceiver::appendParameter(ofxOscMessage &msg, const ofAbstractP
 
 //--------------------------------------------------------------
 void ofxOscSenderReceiver::stop() {
+    sendSocket = nullptr; // (part of the socket that goes below)
     listening = false;
     if(listenSocket) listenSocket->AsynchronousBreak();   // wakes the select() in Run()
     if(listenThread.joinable()) listenThread.join();

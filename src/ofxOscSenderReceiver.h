@@ -140,7 +140,10 @@ private:
     void appendParameter(ofxOscMessage &msg, const ofAbstractParameter &parameter, const std::string &address);
 
     ofxOscSenderReceiverSettings settings; ///< current settings
-    std::unique_ptr<osc::UdpTransmitSocket> sendSocket; ///< sender socket
+    /// The one socket sends and receives; listenSocket owns it. (Two owning
+    /// pointers to it deleted it twice, and the first time under the listener
+    /// thread: crashes at startup and on a destroyed server.)
+    osc::UdpSocket* sendSocket = nullptr;
 
     /// socket to listen on, unique for each port
     /// shared between objects if allowReuse is true
