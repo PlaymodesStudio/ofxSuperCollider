@@ -40,6 +40,7 @@ void ofxSCNode::addToTail(ofxSCGroup group)
 }
 
 void ofxSCNode::run(bool b){
+    const auto stateLock = ofxSCServer::lockState();
     ofxOscMessage m;
     m.setAddress("/n_run");
     m.addIntArg(nodeID);
@@ -62,6 +63,7 @@ void ofxSCNode::ensureNodeID()
 
 void ofxSCNode::free()
 {
+    const auto stateLock = ofxSCServer::lockState();
 	ofxOscMessage m;
 	m.setAddress("/n_free");
 	m.addIntArg(nodeID);
@@ -76,6 +78,7 @@ void ofxSCNode::create(int position, int groupID)
 
 void ofxSCNode::order(int position, int groupID)
 {
+    const auto stateLock = ofxSCServer::lockState();
     ofxOscMessage m;
     
     m.setAddress("/n_order");
@@ -92,6 +95,7 @@ void ofxSCNode::order(int position, int groupID)
 
 void ofxSCNode::order(int position, std::vector<int> groupIDs)
 {
+    const auto stateLock = ofxSCServer::lockState();
     ofxOscMessage m;
     
     m.setAddress("/n_order");
@@ -107,6 +111,7 @@ void ofxSCNode::order(int position, std::vector<int> groupIDs)
 }
 
 void ofxSCNode::moveBefore(int _nodeID){
+    const auto stateLock = ofxSCServer::lockState();
     // No node to go before (it has no synth): "/n_before x -1" only fails
     if(_nodeID < 0) return;
     
@@ -124,6 +129,7 @@ void ofxSCNode::moveBefore(int _nodeID){
 }
 
 void ofxSCNode::moveAfter(int _nodeID){
+    const auto stateLock = ofxSCServer::lockState();
     ofxOscMessage m;
     
     m.setAddress("/n_after");
@@ -157,9 +163,12 @@ void ofxSCNode::checkPending(double now){
 }
 
 void ofxSCNode::feedbackListener(ofxOscMessage &msg){
+    // (the lock only where stored messages and arguments go out: a listener of
+    // newFeedbackMessage runs the patch, which may wait on the audio thread)
     // the server says the node exists (a query's reply) while its /n_go never
     // arrived: the same as the /n_go
     if(msg.getAddress() == "/n_info" && !created && !ended && pendingSince >= 0){
+        const auto stateLock = ofxSCServer::lockState();
         ofLogNotice("ofxSCNode") << "node " << nodeID << ": /n_go was lost, recovered by /n_query";
         pendingSince = -1.0;
         created = true;
@@ -170,6 +179,7 @@ void ofxSCNode::feedbackListener(ofxOscMessage &msg){
     }
     if(msg.getAddress() == "/n_go" || msg.getAddress() == "/n_end") pendingSince = -1.0;
     if(msg.getAddress() == "/n_go"){
+        const auto stateLock = ofxSCServer::lockState();
         created = true;
         ended = false;
         for(auto &m : storedMessages) server->sendMsg(m);

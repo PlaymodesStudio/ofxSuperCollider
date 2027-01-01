@@ -463,6 +463,7 @@ void ofxSCServer::sendInitializationSyncMessage(){
 
 void ofxSCServer::sendMsg(ofxOscMessage& m)
 {
+    const auto stateLock = ofxSCServer::lockState();
     if(toSendBundle.getMessageCount() > 1000) sendStoredBundle();
     if(nrtCapturing && !waitToSend) captureNRTMessage(m);
     if(nrtCapturing && nrtCaptureOnly) return;
@@ -500,11 +501,13 @@ bool ofxSCServer::coalescesHere() const {
 }
 
 void ofxSCServer::beginCoalescing(){
+    const auto stateLock = ofxSCServer::lockState();
     if(coalescingDepth > 0 && std::this_thread::get_id() != coalescingThread) return;   // (another thread's: not ours)
     if(coalescingDepth++ == 0) coalescingThread = std::this_thread::get_id();
 }
 
 void ofxSCServer::endCoalescing(){
+    const auto stateLock = ofxSCServer::lockState();
     if(!coalescesHere()) return;
     flushCoalesced();
     --coalescingDepth;
@@ -523,6 +526,7 @@ void ofxSCServer::flushCoalesced(){
 
 void ofxSCServer::sendBundle(ofxOscBundle& b)
 {
+    const auto stateLock = ofxSCServer::lockState();
     if(coalescesHere()) flushCoalesced();   // (what this thread packed goes first)
     if(toSendBundle.getMessageCount() > (1000-b.getMessageCount())) sendStoredBundle();
     if(nrtCapturing && !waitToSend) captureNRTBundle(b);
@@ -551,6 +555,7 @@ uint64_t ofxSCServer::getStatusAgeMs() const {
 }
 
 void ofxSCServer::setWaitToSend(bool b){
+    const auto stateLock = ofxSCServer::lockState();
     waitToSend = b;
     toSendBundle.clear();
 }
@@ -560,6 +565,7 @@ bool ofxSCServer::getWaitToSend(){
 }
 
 void ofxSCServer::sendStoredBundle(){
+    const auto stateLock = ofxSCServer::lockState();
     if(coalescesHere()) flushCoalesced();
     if(nrtCapturing && toSendBundle.getMessageCount() > 0) captureNRTBundle(toSendBundle);
     if(nrtCapturing && nrtCaptureOnly){
@@ -571,6 +577,7 @@ void ofxSCServer::sendStoredBundle(){
 }
 
 void ofxSCServer::beginNRTCapture(bool captureOnly){
+    const auto stateLock = ofxSCServer::lockState();
     nrtCapturing = true;
     nrtCaptureOnly = captureOnly;
     nrtCaptureSuspended = false;
@@ -585,6 +592,7 @@ void ofxSCServer::beginNRTCapture(bool captureOnly){
 }
 
 void ofxSCServer::endNRTCapture(double endTime){
+    const auto stateLock = ofxSCServer::lockState();
     if(toSendBundle.getMessageCount() > 0) sendStoredBundle();
     nrtEndTime = endTime;
     nrtCapturing = false;
@@ -598,6 +606,7 @@ void ofxSCServer::endNRTCapture(double endTime){
 }
 
 void ofxSCServer::clearNRTScore(){
+    const auto stateLock = ofxSCServer::lockState();
     nrtEvents.clear();
     nrtEndTime = -1.0;
     nrtCreatedNodeIDs.clear();
@@ -608,6 +617,7 @@ void ofxSCServer::setNRTTime(double seconds){
 }
 
 void ofxSCServer::setNRTTimeProvider(std::function<double()> provider){
+    const auto stateLock = ofxSCServer::lockState();
     nrtTimeProvider = std::move(provider);
 }
 
@@ -1015,6 +1025,7 @@ bool ofxSCServer::unindexNode(ofxSCNode* node, int id){
 }
 
 void ofxSCServer::reindexNode(ofxSCNode* node, int previousID){
+    const auto stateLock = ofxSCServer::lockState();
     if(nodeIndexDirty || node == nullptr) return;
     if(previousID == node->nodeID) return;
     if(nodeFeedbackFunctions.count(node) == 0) return;
@@ -1112,6 +1123,7 @@ uint64_t ofxSCServer::applyLatencyToTimetag(uint64_t timetag) const {
 }
 
 void ofxSCServer::sendMsgAt(ofxOscMessage& m, uint64_t timetag){
+    const auto stateLock = ofxSCServer::lockState();
     if(nrtCapturing && timetag > 1){
         captureNRTMessage(m);
         if(nrtCaptureOnly) return;
@@ -1130,6 +1142,7 @@ void ofxSCServer::sendMsgAt(ofxOscMessage& m, uint64_t timetag){
 }
 
 void ofxSCServer::sendBundleAt(ofxOscBundle& b, uint64_t timetag){
+    const auto stateLock = ofxSCServer::lockState();
     if(nrtCapturing && timetag > 1){
         captureNRTBundle(b);
         if(nrtCaptureOnly) return;

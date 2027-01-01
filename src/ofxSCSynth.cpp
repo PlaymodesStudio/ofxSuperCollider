@@ -28,6 +28,7 @@ ofxSCSynth::~ofxSCSynth()
 
 void ofxSCSynth::create(int position, int groupID)
 {
+    const auto stateLock = ofxSCServer::lockState();
 	ofxOscMessage m;
 
 	ensureNodeID();
@@ -105,6 +106,7 @@ void ofxSCSynth::create(int position, int groupID)
 }
 
 void ofxSCSynth::createAndRun(int position, int groupID, bool run){
+    const auto stateLock = ofxSCServer::lockState();
     ofxOscMessage m;
 
     //TODO: Reuse nodeIDs
@@ -201,6 +203,7 @@ void ofxSCSynth::grain(int position, int groupID)
 
 void ofxSCSynth::set(const std::string& arg, double value)
 {
+    const auto stateLock = ofxSCServer::lockState();
 	if (isCreated())
 	{
 		ofxOscMessage m;
@@ -219,6 +222,7 @@ void ofxSCSynth::set(const std::string& arg, double value)
 
 void ofxSCSynth::set(const std::string& arg, int value)
 {
+    const auto stateLock = ofxSCServer::lockState();
 	
 	if (isCreated())
 	{
@@ -238,6 +242,7 @@ void ofxSCSynth::set(const std::string& arg, int value)
 
 void ofxSCSynth::set(const std::string& arg, const std::vector<float>& values)
 {
+    const auto stateLock = ofxSCServer::lockState();
    
     if (isCreated())
     {
@@ -258,6 +263,7 @@ void ofxSCSynth::set(const std::string& arg, const std::vector<float>& values)
 
 void ofxSCSynth::set(const std::string& arg, const std::vector<int>& values)
 {
+    const auto stateLock = ofxSCServer::lockState();
     if (isCreated())
     {
         ofxOscMessage m;
@@ -276,6 +282,7 @@ void ofxSCSynth::set(const std::string& arg, const std::vector<int>& values)
 }
 
 void ofxSCSynth::setMultiple(std::string arg, float value, int quantity){
+    const auto stateLock = ofxSCServer::lockState();
     if (isCreated())
     {
         ofxOscMessage m;
@@ -295,6 +302,7 @@ void ofxSCSynth::setMultiple(std::string arg, float value, int quantity){
 }
 
 void ofxSCSynth::setMultiple(std::string arg, int value, int quantity){
+    const auto stateLock = ofxSCServer::lockState();
     if (isCreated())
     {
         ofxOscMessage m;
@@ -314,6 +322,7 @@ void ofxSCSynth::setMultiple(std::string arg, int value, int quantity){
 }
 
 void ofxSCSynth::mapa(std::string arg, int value){
+    const auto stateLock = ofxSCServer::lockState();
     if (isCreated())
     {
         ofxOscMessage m;
@@ -331,6 +340,7 @@ void ofxSCSynth::mapa(std::string arg, int value){
 }
 
 void ofxSCSynth::mapan(std::string arg, int value, int quantity){
+    const auto stateLock = ofxSCServer::lockState();
     if (isCreated())
     {
         ofxOscMessage m;
@@ -395,6 +405,7 @@ ofxOscMessage ofxSCSynth::setMessage(std::string arg, std::vector<int> values)
 }
 
 void ofxSCSynth::resendStoredArgs(){
+    const auto stateLock = ofxSCServer::lockState();
     // Nothing has been sent for this synth yet: its stored controls are the
     // creation arguments of the coming /s_new. Sending them now would address
     // a node the server does not have ("Node not found") and lose them.

@@ -26,6 +26,7 @@
 #include <unordered_map>
 #include <deque>
 #include <thread>
+#include <mutex>
 
 #include "ofxOsc.h"
 #include "ofxOscSenderReceiver.h"
@@ -106,6 +107,16 @@ public:
     // (back-dated anchors included): the graph written at zero must have run
     // a block before a control change can reach it. Reset by begin/endNRTCapture.
     void setNRTTimeFloor(double seconds){ nrtTimeFloor = seconds > 0.0 ? seconds : 0.0; }
+    // What goes to the server, the score being captured and the arguments kept
+    // in the nodes are written by two threads: the main one, and the audio one
+    // through Phasors at Audio Rate. Unguarded, a synth rebuilt or a capture
+    // started while they ran corrupted the heap. One lock for all servers, held
+    // for short stretches; recursive, since these calls nest.
+    static std::unique_lock<std::recursive_mutex> lockState(){
+        static std::recursive_mutex mutex;
+        return std::unique_lock<std::recursive_mutex>(mutex);
+    }
+
     bool isNRTCapturing() const { return nrtCapturing; }
     // Choose whether captured OSC is also sent to the realtime server. This
     // can be changed without restarting/clearing the capture so setup commands
